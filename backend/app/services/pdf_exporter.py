@@ -2,6 +2,7 @@ from datetime import datetime
 from io import BytesIO
 from xml.sax.saxutils import escape
 
+from reportlab.graphics.shapes import Drawing, Line, Rect, String
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY, TA_LEFT, TA_RIGHT
 from reportlab.lib.pagesizes import A4, landscape
@@ -35,6 +36,237 @@ CREAM_BG = colors.HexColor("#FFF9E6")
 BORDER_GRAY = colors.HexColor("#CBD5E1")
 SLATE_TEXT = colors.HexColor("#1E293B")
 MUTED_TEXT = colors.HexColor("#475569")
+
+CRITERIA_PALETTE = [
+    colors.HexColor("#1B365D"),  # Navy
+    colors.HexColor("#0D9488"),  # Teal
+    colors.HexColor("#D97706"),  # Amber
+    colors.HexColor("#4F46E5"),  # Indigo
+    colors.HexColor("#E11D48"),  # Rose
+    colors.HexColor("#0284C7"),  # Sky
+    colors.HexColor("#7C3AED"),  # Violet
+    colors.HexColor("#16A34A"),  # Green
+]
+
+
+def _truncate_label(text: str, max_len: int) -> str:
+    return text if len(text) <= max_len else text[: max_len - 1] + "…"
+
+
+def _build_twe_horizontal_chart(
+    calculation: MfepCalculationResponse,
+    width: float,
+) -> Drawing:
+    """Grafik Batang Horizontal Skor Akhir TWE (skala 0-5) mudah dibaca user awam."""
+    n = len(calculation.results)
+    row_h = 24
+    top_pad = 26
+    bottom_pad = 24
+    height = top_pad + n * row_h + bottom_pad
+
+    label_w = width * 0.30
+    right_pad = width * 0.19
+    plot_x = label_w
+    plot_w = width - label_w - right_pad
+
+    d = Drawing(width, height)
+    # Latar belakang & bingkai
+    d.add(Rect(0, 0, width, height, fillColor=colors.white, strokeColor=BORDER_GRAY, strokeWidth=0.6))
+    d.add(
+        String(
+            10,
+            height - 16,
+            "Grafik 1 — Perbandingan Skor Akhir TWE (Skala 0 – 5, Semakin Panjang = Semakin Baik)",
+            fontName="Helvetica-Bold",
+            fontSize=8.5,
+            fillColor=NAVY,
+        )
+    )
+
+    # Grid vertikal 0..5
+    plot_bottom = bottom_pad
+    plot_top = height - top_pad
+    for tick in range(0, 6):
+        tx = plot_x + (tick / 5.0) * plot_w
+        d.add(Line(tx, plot_bottom, tx, plot_top, strokeColor=colors.HexColor("#E2E8F0"), strokeWidth=0.6))
+        d.add(
+            String(
+                tx,
+                plot_bottom - 12,
+                f"{tick}.0",
+                fontName="Helvetica",
+                fontSize=7,
+                fillColor=MUTED_TEXT,
+                textAnchor="middle",
+            )
+        )
+
+    # Batang tiap alternatif (Rank 1 di paling atas)
+    for idx, res in enumerate(calculation.results):
+        y_center = plot_top - (idx + 0.5) * row_h
+        bar_h = 14
+        bar_y = y_center - bar_h / 2.0
+        bar_w = max(2.0, min(plot_w, (res.twe / 5.0) * plot_w))
+
+        bar_color = (
+            colors.HexColor("#15803D")
+            if res.rank == 1
+            else (NAVY if res.rank <= 3 else colors.HexColor("#64748B"))
+        )
+
+        left_text = _truncate_label(f"#{res.rank}  {res.code} — {res.name}", 34)
+        d.add(
+            String(
+                plot_x - 6,
+                y_center - 3,
+                left_text,
+                fontName="Helvetica-Bold" if res.rank == 1 else "Helvetica",
+                fontSize=7.5,
+                fillColor=WINNER_TEXT if res.rank == 1 else SLATE_TEXT,
+                textAnchor="end",
+            )
+        )
+
+        d.add(Rect(plot_x, bar_y, bar_w, bar_h, fillColor=bar_color, strokeColor=None))
+        d.add(
+            String(
+                plot_x + bar_w + 5,
+                y_center - 3,
+                f"{res.twe:.4f} ({res.status})",
+                fontName="Helvetica-Bold" if res.rank == 1 else "Helvetica",
+                fontSize=7.2,
+                fillColor=WINNER_TEXT if res.rank == 1 else SLATE_TEXT,
+                textAnchor="start",
+            )
+        )
+
+    return d
+
+
+def _build_we_stacked_pivot_chart(
+    payload: MfepCalculationRequest,
+    calculation: MfepCalculationResponse,
+    width: float,
+) -> Drawing:
+    """Grafik Pivot Stacked Bar: Komposisi kontribusi tiap kriteria (WE) terhadap skor TWE."""
+    n = len(calculation.results)
+    n_crit = len(payload.criteria)
+    legend_rows = (n_crit + 2) // 3
+    row_h = 24
+    top_pad = 24 + legend_rows * 14 + 8
+    bottom_pad = 22
+    height = top_pad + n * row_h + bottom_pad
+
+    label_w = width * 0.30
+    right_pad = width * 0.11
+    plot_x = label_w
+    plot_w = width - label_w - right_pad
+
+    d = Drawing(width, height)
+    d.add(Rect(0, 0, width, height, fillColor=colors.white, strokeColor=BORDER_GRAY, strokeWidth=0.6))
+    d.add(
+        String(
+            10,
+            height - 16,
+            "Grafik 2 — Pivot Kontribusi Kriteria (WE) terhadap Skor Akhir TWE (Mengapa Peringkat #1 Menang?)",
+            fontName="Helvetica-Bold",
+            fontSize=8.5,
+            fillColor=NAVY,
+        )
+    )
+
+    # Legenda kriteria (3 kolom per baris)
+    legend_col_w = (width - 20) / 3.0
+    for idx, c in enumerate(payload.criteria):
+        col_i = idx % 3
+        row_i = idx // 3
+        lx = 10 + col_i * legend_col_w
+        ly = height - 30 - row_i * 13
+        seg_color = CRITERIA_PALETTE[idx % len(CRITERIA_PALETTE)]
+        d.add(Rect(lx, ly, 8, 8, fillColor=seg_color, strokeColor=None))
+        legend_lbl = _truncate_label(f"{c.code}: {c.name} ({c.weight * 100:.0f}%)", 34)
+        d.add(
+            String(
+                lx + 11,
+                ly + 1,
+                legend_lbl,
+                fontName="Helvetica",
+                fontSize=7,
+                fillColor=SLATE_TEXT,
+            )
+        )
+
+    # Grid vertikal 0..5
+    plot_bottom = bottom_pad
+    plot_top = height - top_pad
+    for tick in range(0, 6):
+        tx = plot_x + (tick / 5.0) * plot_w
+        d.add(Line(tx, plot_bottom, tx, plot_top, strokeColor=colors.HexColor("#E2E8F0"), strokeWidth=0.6))
+        d.add(
+            String(
+                tx,
+                plot_bottom - 12,
+                f"{tick}.0",
+                fontName="Helvetica",
+                fontSize=7,
+                fillColor=MUTED_TEXT,
+                textAnchor="middle",
+            )
+        )
+
+    # Stacked bar per alternatif
+    for idx, res in enumerate(calculation.results):
+        y_center = plot_top - (idx + 0.5) * row_h
+        bar_h = 15
+        bar_y = y_center - bar_h / 2.0
+
+        left_text = _truncate_label(f"#{res.rank}  {res.code} — {res.name}", 34)
+        d.add(
+            String(
+                plot_x - 6,
+                y_center - 3,
+                left_text,
+                fontName="Helvetica-Bold" if res.rank == 1 else "Helvetica",
+                fontSize=7.5,
+                fillColor=WINNER_TEXT if res.rank == 1 else SLATE_TEXT,
+                textAnchor="end",
+            )
+        )
+
+        cursor_x = plot_x
+        for c_idx, c in enumerate(payload.criteria):
+            we_val = res.weighted_evaluation[c.code]
+            seg_w = max(0.0, (we_val / 5.0) * plot_w)
+            seg_color = CRITERIA_PALETTE[c_idx % len(CRITERIA_PALETTE)]
+            if seg_w > 0:
+                d.add(Rect(cursor_x, bar_y, seg_w, bar_h, fillColor=seg_color, strokeColor=colors.white, strokeWidth=0.4))
+                if seg_w >= 28:
+                    d.add(
+                        String(
+                            cursor_x + seg_w / 2.0,
+                            y_center - 2.5,
+                            f"{we_val:.2f}",
+                            fontName="Helvetica-Bold",
+                            fontSize=6.5,
+                            fillColor=colors.white,
+                            textAnchor="middle",
+                        )
+                    )
+            cursor_x += seg_w
+
+        d.add(
+            String(
+                cursor_x + 5,
+                y_center - 3,
+                f"TWE {res.twe:.2f}",
+                fontName="Helvetica-Bold",
+                fontSize=7.2,
+                fillColor=NAVY,
+                textAnchor="start",
+            )
+        )
+
+    return d
 
 
 class _NumberedCanvas(canvas.Canvas):
@@ -338,7 +570,27 @@ def export_mfep_to_pdf(
         )
     )
     story.append(exec_cards)
-    story.append(Spacer(1, 3 * mm))
+    story.append(Spacer(1, 4 * mm))
+
+    # =========================================================================
+    # VISUALISASI GRAFIK & PIVOT PERBANDINGAN (MUDAH DIBACA USER AWAM)
+    # =========================================================================
+    story.append(
+        Paragraph("Visualisasi Grafik &amp; Pivot Kontribusi Kriteria (Ringkasan Mudah Dibaca)", styles["section"])
+    )
+    story.append(
+        Paragraph(
+            "Dua grafik berikut merangkum hasil MFEP secara visual agar langsung mudah dipahami: "
+            "<b>Grafik 1</b> menunjukkan peringkat skor akhir TWE (skala 0–5), sedangkan <b>Grafik 2</b> "
+            "memecah setiap batang berdasarkan kontribusi masing-masing kriteria (<i>Weighted Evaluation</i> / WE).",
+            styles["body"],
+        )
+    )
+    story.append(Spacer(1, 2.5 * mm))
+    story.append(_build_twe_horizontal_chart(calculation, usable_w))
+    story.append(Spacer(1, 4 * mm))
+    story.append(_build_we_stacked_pivot_chart(payload, calculation, usable_w))
+    story.append(PageBreak())
 
     # =========================================================================
     # BAGIAN 2: LANDASAN METODOLOGI, RUMUS MFEP & KETERANGAN SKALA 1-5

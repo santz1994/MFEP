@@ -17,8 +17,8 @@ import {
 import MfepGuideTab from "@/components/MfepGuideTab";
 import MfepResultTable from "@/components/MfepResultTable";
 import ParameterModal from "@/components/ParameterModal";
+import PivotVisualDashboard from "@/components/PivotVisualDashboard";
 import SubcriteriaMatrix from "@/components/SubcriteriaMatrix";
-import TweBarChart from "@/components/TweBarChart";
 import WeightEditor from "@/components/WeightEditor";
 import {
   calculateMfep,
@@ -779,11 +779,14 @@ export default function HomePage() {
 
                 {calculation && (
                   <>
+                    <PivotVisualDashboard
+                      criteria={criteria}
+                      calculation={calculation}
+                    />
                     <MfepResultTable
                       criteria={criteria}
                       calculation={calculation}
                     />
-                    <TweBarChart results={calculation.results} />
                   </>
                 )}
               </div>
