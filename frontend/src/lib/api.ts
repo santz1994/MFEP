@@ -4,9 +4,18 @@ import {
   MfepPresetResponse,
 } from "@/types/mfep";
 
-const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, "") ||
-  "http://localhost:8000";
+function normalizeApiBaseUrl(raw?: string): string {
+  const trimmed = raw?.trim().replace(/\/+$/, "");
+  if (!trimmed) {
+    return "http://localhost:8000";
+  }
+  if (/^https?:\/\//i.test(trimmed)) {
+    return trimmed;
+  }
+  return `https://${trimmed}`;
+}
+
+const API_BASE_URL = normalizeApiBaseUrl(process.env.NEXT_PUBLIC_API_URL);
 
 async function parseErrorMessage(response: Response): Promise<string> {
   try {
