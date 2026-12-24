@@ -5,12 +5,14 @@ import {
   AlertTriangle,
   Award,
   BarChart3,
-  Coffee,
+  BookOpenCheck,
   Download,
+  Layers,
   RefreshCw,
   SlidersHorizontal,
   Table2,
 } from "lucide-react";
+import MfepGuideTab from "@/components/MfepGuideTab";
 import MfepResultTable from "@/components/MfepResultTable";
 import ParameterModal from "@/components/ParameterModal";
 import SubcriteriaMatrix from "@/components/SubcriteriaMatrix";
@@ -26,15 +28,19 @@ import {
   Criterion,
   MfepCalculationResponse,
   MfepPresetResponse,
+  SubcriterionDirection,
 } from "@/types/mfep";
 
-type ActiveTab = "weights" | "matrix" | "results";
+type ActiveTab = "weights" | "matrix" | "results" | "guide";
 
 const WEIGHT_TOLERANCE = 1e-4;
 
 export default function HomePage() {
   const [activeTab, setActiveTab] = useState<ActiveTab>("weights");
   const [preset, setPreset] = useState<MfepPresetResponse | null>(null);
+  const [studyTitle, setStudyTitle] = useState<string>(
+    "SPK Pemilihan Kafe Terbaik di Purwakarta"
+  );
   const [criteria, setCriteria] = useState<Criterion[]>([]);
   const [alternatives, setAlternatives] = useState<Alternative[]>([]);
   const [calculation, setCalculation] = useState<MfepCalculationResponse | null>(
@@ -49,6 +55,11 @@ export default function HomePage() {
 
   const totalWeight = useMemo(
     () => criteria.reduce((sum, item) => sum + (Number(item.weight) || 0), 0),
+    [criteria]
+  );
+
+  const totalSubcriteria = useMemo(
+    () => criteria.reduce((sum, c) => sum + c.subcriteria.length, 0),
     [criteria]
   );
 
@@ -101,6 +112,7 @@ export default function HomePage() {
     try {
       const data = await fetchMfepPreset();
       setPreset(data);
+      setStudyTitle(data.title);
       const clonedCriteria = structuredClone(data.criteria);
       const clonedAlternatives = structuredClone(data.alternatives);
       setCriteria(clonedCriteria);
@@ -127,6 +139,134 @@ export default function HomePage() {
     );
   };
 
+  const handleCriterionNameChange = (code: string, name: string) => {
+    setCriteria((prev) =>
+      prev.map((c) => (c.code === code ? { ...c, name } : c))
+    );
+  };
+
+  const handleCriterionDescriptionChange = (
+    code: string,
+    description: string
+  ) => {
+    setCriteria((prev) =>
+      prev.map((c) => (c.code === code ? { ...c, description } : c))
+    );
+  };
+
+  const handleAddCriterion = (name: string, weight: number) => {
+    const existingNums = criteria
+      .map((c) => {
+        const match = /^C(\d+)$/i.exec(c.code);
+        return match ? parseInt(match[1], 10) : 0;
+      })
+      .filter((n) => !Number.isNaN(n));
+    const nextNum = existingNums.length > 0 ? Math.max(...existingNums) + 1 : 1;
+    const newCode = `C${nextNum}`;
+    const firstSubCode = `${newCode}.1`;
+
+    const newCriterion: Criterion = {
+      code: newCode,
+      name,
+      weight,
+      description: "",
+      subcriteria: [
+        {
+          code: firstSubCode,
+          name: `Indikator ${firstSubCode}`,
+          direction: "benefit",
+          description: "",
+        },
+      ],
+    };
+
+    setCriteria((prev) => [...prev, newCriterion]);
+    setAlternatives((prev) =>
+      prev.map((alt) => ({
+        ...alt,
+        scores: { ...alt.scores, [firstSubCode]: 3 },
+      }))
+    );
+  };
+
+  const handleRemoveCriterion = (code: string) => {
+    if (criteria.length <= 1) return;
+    const target = criteria.find((c) => c.code === code);
+    const subCodesToRemove = new Set(
+      target ? target.subcriteria.map((s) => s.code) : []
+    );
+
+    setCriteria((prev) => prev.filter((c) => c.code !== code));
+    setAlternatives((prev) =>
+      prev.map((alt) => {
+        const nextScores: Record<string, number> = {};
+        for (const [k, v] of Object.entries(alt.scores)) {
+          if (!subCodesToRemove.has(k)) {
+            nextScores[k] = v;
+          }
+        }
+        return { ...alt, scores: nextScores };
+      })
+    );
+  };
+
+  const handleStartCustomStudy = () => {
+    const customCriteria: Criterion[] = [
+      {
+        code: "C1",
+        name: "Kriteria 1 (Misal: Kualitas)",
+        weight: 0.4,
+        description: "Keterangan kriteria 1",
+        subcriteria: [
+          { code: "C1.1", name: "Subkriteria 1.1", direction: "benefit", description: "" },
+          { code: "C1.2", name: "Subkriteria 1.2", direction: "benefit", description: "" },
+        ],
+      },
+      {
+        code: "C2",
+        name: "Kriteria 2 (Misal: Harga / Biaya)",
+        weight: 0.35,
+        description: "Keterangan kriteria 2",
+        subcriteria: [
+          { code: "C2.1", name: "Keterjangkauan*", direction: "inversi", description: "" },
+          { code: "C2.2", name: "Kesesuaian nilai", direction: "benefit", description: "" },
+        ],
+      },
+      {
+        code: "C3",
+        name: "Kriteria 3 (Misal: Layanan / Fitur)",
+        weight: 0.25,
+        description: "Keterangan kriteria 3",
+        subcriteria: [
+          { code: "C3.1", name: "Subkriteria 3.1", direction: "benefit", description: "" },
+        ],
+      },
+    ];
+
+    const customAlternatives: Alternative[] = [
+      {
+        code: "A1",
+        name: "Alternatif 1",
+        scores: { "C1.1": 4, "C1.2": 4, "C2.1": 3, "C2.2": 4, "C3.1": 4 },
+      },
+      {
+        code: "A2",
+        name: "Alternatif 2",
+        scores: { "C1.1": 5, "C1.2": 4, "C2.1": 4, "C2.2": 4, "C3.1": 5 },
+      },
+      {
+        code: "A3",
+        name: "Alternatif 3",
+        scores: { "C1.1": 3, "C1.2": 3, "C2.1": 5, "C2.2": 3, "C3.1": 3 },
+      },
+    ];
+
+    setStudyTitle("Studi Kasus SPK MFEP Kustom");
+    setCriteria(customCriteria);
+    setAlternatives(customAlternatives);
+    runCalculation(customCriteria, customAlternatives, false);
+  };
+
   const handleResetWeights = () => {
     if (!preset) return;
     setCriteria((prev) =>
@@ -147,6 +287,12 @@ export default function HomePage() {
     );
   };
 
+  const handleAlternativeNameChange = (altCode: string, name: string) => {
+    setAlternatives((prev) =>
+      prev.map((alt) => (alt.code === altCode ? { ...alt, name } : alt))
+    );
+  };
+
   const handleAddAlternative = (code: string, name: string) => {
     const initialScores: Record<string, number> = {};
     for (const crit of criteria) {
@@ -164,8 +310,91 @@ export default function HomePage() {
     });
   };
 
+  const handleSubcriterionChange = (
+    criterionCode: string,
+    subCode: string,
+    updates: { name?: string; direction?: SubcriterionDirection }
+  ) => {
+    setCriteria((prev) =>
+      prev.map((c) =>
+        c.code === criterionCode
+          ? {
+              ...c,
+              subcriteria: c.subcriteria.map((s) =>
+                s.code === subCode ? { ...s, ...updates } : s
+              ),
+            }
+          : c
+      )
+    );
+  };
+
+  const handleAddSubcriterion = (
+    criterionCode: string,
+    name: string,
+    direction: SubcriterionDirection
+  ) => {
+    const targetCrit = criteria.find((c) => c.code === criterionCode);
+    if (!targetCrit) return;
+
+    const existingNums = targetCrit.subcriteria
+      .map((s) => {
+        const parts = s.code.split(".");
+        return parts.length > 1 ? parseInt(parts[parts.length - 1], 10) : 0;
+      })
+      .filter((n) => !Number.isNaN(n));
+    const nextNum = existingNums.length > 0 ? Math.max(...existingNums) + 1 : 1;
+    const newSubCode = `${criterionCode}.${nextNum}`;
+
+    setCriteria((prev) =>
+      prev.map((c) =>
+        c.code === criterionCode
+          ? {
+              ...c,
+              subcriteria: [
+                ...c.subcriteria,
+                { code: newSubCode, name, direction, description: "" },
+              ],
+            }
+          : c
+      )
+    );
+
+    setAlternatives((prev) =>
+      prev.map((alt) => ({
+        ...alt,
+        scores: { ...alt.scores, [newSubCode]: 3 },
+      }))
+    );
+  };
+
+  const handleRemoveSubcriterion = (criterionCode: string, subCode: string) => {
+    const targetCrit = criteria.find((c) => c.code === criterionCode);
+    if (!targetCrit || targetCrit.subcriteria.length <= 1) return;
+
+    setCriteria((prev) =>
+      prev.map((c) =>
+        c.code === criterionCode
+          ? {
+              ...c,
+              subcriteria: c.subcriteria.filter((s) => s.code !== subCode),
+            }
+          : c
+      )
+    );
+
+    setAlternatives((prev) =>
+      prev.map((alt) => {
+        const nextScores = { ...alt.scores };
+        delete nextScores[subCode];
+        return { ...alt, scores: nextScores };
+      })
+    );
+  };
+
   const handleResetPreset = () => {
     if (!preset) return;
+    setStudyTitle(preset.title);
     const clonedCriteria = structuredClone(preset.criteria);
     const clonedAlternatives = structuredClone(preset.alternatives);
     setCriteria(clonedCriteria);
@@ -175,7 +404,9 @@ export default function HomePage() {
 
   const handleCalculateAndOpenResults = () => {
     if (!isWeightValid) {
-      setErrorMessage("Total bobot kriteria (ΣW) harus tepat 1.00 sebelum menghitung.");
+      setErrorMessage(
+        "Total bobot kriteria (ΣW) harus tepat 1.00 sebelum menghitung."
+      );
       return;
     }
     runCalculation(criteria, alternatives, true);
@@ -205,7 +436,9 @@ export default function HomePage() {
       window.URL.revokeObjectURL(url);
     } catch (err) {
       setErrorMessage(
-        err instanceof Error ? err.message : "Gagal mengunduh file Excel (.xlsx)."
+        err instanceof Error
+          ? err.message
+          : "Gagal mengunduh file Excel (.xlsx)."
       );
     } finally {
       setIsExporting(false);
@@ -222,20 +455,24 @@ export default function HomePage() {
           <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
             <div className="flex items-start gap-3">
               <div className="rounded-xl bg-white/10 p-2.5">
-                <Coffee className="h-7 w-7 text-amber-300" />
+                <Layers className="h-7 w-7 text-amber-300" />
               </div>
               <div>
                 <h1 className="text-xl font-bold tracking-tight sm:text-2xl">
-                  SPK Pemilihan Kafe Terbaik Purwakarta
+                  {studyTitle || "Aplikasi SPK Metode MFEP"}
                 </h1>
                 <p className="mt-1 text-xs text-slate-200 sm:text-sm">
-                  Metode <span className="font-semibold text-white">MFEP (Multi-Factor Evaluation Process) Murni</span>{" "}
-                  — E = Rata-rata Subkriteria (1–5) &bull; WE = W &times; E &bull; TWE = &Sigma;WE
+                  Metode{" "}
+                  <span className="font-semibold text-white">
+                    MFEP (Multi-Factor Evaluation Process) Murni
+                  </span>{" "}
+                  — E = Rata-rata Subkriteria (1–5) &bull; WE = W &times; E
+                  &bull; TWE = &Sigma;WE
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span
                 className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ${
                   isWeightValid
@@ -246,7 +483,8 @@ export default function HomePage() {
                 &Sigma;W = {totalWeight.toFixed(2)}
               </span>
               <span className="inline-flex items-center rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-slate-100">
-                {alternatives.length} Kafe &bull; 19 Subkriteria
+                {criteria.length} Kriteria &bull; {totalSubcriteria} Subkriteria
+                &bull; {alternatives.length} Alternatif
               </span>
             </div>
           </div>
@@ -276,11 +514,11 @@ export default function HomePage() {
         )}
 
         {/* Navigation Tabs */}
-        <div className="mb-6 flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-white p-1.5 shadow-sm">
+        <div className="mb-6 grid grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-white p-1.5 shadow-sm sm:grid-cols-2 lg:grid-cols-4">
           <button
             type="button"
             onClick={() => setActiveTab("weights")}
-            className={`flex flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition ${
+            className={`flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition ${
               activeTab === "weights"
                 ? "bg-brand-navy text-white shadow-sm"
                 : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
@@ -293,14 +531,14 @@ export default function HomePage() {
           <button
             type="button"
             onClick={() => setActiveTab("matrix")}
-            className={`flex flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition ${
+            className={`flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition ${
               activeTab === "matrix"
                 ? "bg-brand-navy text-white shadow-sm"
                 : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
             }`}
           >
             <Table2 className="h-4 w-4" />
-            <span>2. Matriks 19 Subkriteria</span>
+            <span>2. Matriks Subkriteria</span>
           </button>
 
           <button
@@ -312,14 +550,27 @@ export default function HomePage() {
                 setActiveTab("results");
               }
             }}
-            className={`flex flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition ${
+            className={`flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition ${
               activeTab === "results"
                 ? "bg-brand-navy text-white shadow-sm"
                 : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
             }`}
           >
             <BarChart3 className="h-4 w-4" />
-            <span>3. Hasil Perhitungan MFEP</span>
+            <span>3. Hasil Perhitungan</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("guide")}
+            className={`flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition ${
+              activeTab === "guide"
+                ? "bg-brand-navy text-white shadow-sm"
+                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+            }`}
+          >
+            <BookOpenCheck className="h-4 w-4" />
+            <span>4. Panduan &amp; Rumus MFEP</span>
           </button>
         </div>
 
@@ -328,18 +579,26 @@ export default function HomePage() {
           <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-200 bg-white py-20 text-slate-500 shadow-sm">
             <RefreshCw className="mb-3 h-7 w-7 animate-spin text-brand-navy" />
             <p className="text-sm font-medium">
-              Memuat data preset Kafe Purwakarta dari FastAPI...
+              Memuat data preset dari FastAPI...
             </p>
           </div>
         ) : (
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
             {activeTab === "weights" && (
               <WeightEditor
+                studyTitle={studyTitle}
                 criteria={criteria}
                 totalWeight={totalWeight}
                 isWeightValid={isWeightValid}
+                onStudyTitleChange={setStudyTitle}
                 onWeightChange={handleWeightChange}
+                onCriterionNameChange={handleCriterionNameChange}
+                onCriterionDescriptionChange={handleCriterionDescriptionChange}
+                onAddCriterion={handleAddCriterion}
+                onRemoveCriterion={handleRemoveCriterion}
+                onStartCustomStudy={handleStartCustomStudy}
                 onResetWeights={handleResetWeights}
+                onResetPreset={handleResetPreset}
                 onNextTab={() => setActiveTab("matrix")}
               />
             )}
@@ -351,10 +610,15 @@ export default function HomePage() {
                 isWeightValid={isWeightValid}
                 isCalculating={isCalculating}
                 onScoreChange={handleScoreChange}
+                onAlternativeNameChange={handleAlternativeNameChange}
                 onAddAlternative={handleAddAlternative}
                 onRemoveAlternative={handleRemoveAlternative}
+                onSubcriterionChange={handleSubcriterionChange}
+                onAddSubcriterion={handleAddSubcriterion}
+                onRemoveSubcriterion={handleRemoveSubcriterion}
                 onResetPreset={handleResetPreset}
                 onOpenParameterModal={() => setIsParameterModalOpen(true)}
+                onOpenGuideTab={() => setActiveTab("guide")}
                 onCalculate={handleCalculateAndOpenResults}
               />
             )}
@@ -364,22 +628,28 @@ export default function HomePage() {
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
                     <h2 className="text-lg font-semibold text-slate-900">
-                      3. Hasil Perhitungan & Pemeringkatan MFEP
+                      3. Hasil Perhitungan &amp; Pemeringkatan MFEP
                     </h2>
                     <p className="text-sm text-slate-600">
-                      Matriks Nilai Evaluasi Faktor (E), Weighted Evaluation (WE), Total Weighted Evaluation (TWE), dan peringkat akhir.
+                      Matriks Nilai Evaluasi Faktor (E), Weighted Evaluation
+                      (WE), Total Weighted Evaluation (TWE), dan peringkat
+                      akhir.
                     </p>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => runCalculation(criteria, alternatives, false)}
+                      onClick={() =>
+                        runCalculation(criteria, alternatives, false)
+                      }
                       disabled={!isWeightValid || isCalculating}
                       className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <RefreshCw
-                        className={`h-4 w-4 ${isCalculating ? "animate-spin" : ""}`}
+                        className={`h-4 w-4 ${
+                          isCalculating ? "animate-spin" : ""
+                        }`}
                       />
                       Hitung Ulang
                     </button>
@@ -391,14 +661,18 @@ export default function HomePage() {
                       className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:bg-slate-300"
                     >
                       <Download className="h-4 w-4" />
-                      {isExporting ? "Menyiapkan Excel..." : "Unduh Excel (.xlsx)"}
+                      {isExporting
+                        ? "Menyiapkan Excel..."
+                        : "Unduh Excel (.xlsx)"}
                     </button>
                   </div>
                 </div>
 
                 {!isWeightValid && (
                   <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
-                    Total bobot kriteria saat ini <strong>{totalWeight.toFixed(4)}</strong> (harus 1.00). Hasil yang ditampilkan adalah perhitungan valid terakhir.
+                    Total bobot kriteria saat ini{" "}
+                    <strong>{totalWeight.toFixed(4)}</strong> (harus 1.00).
+                    Hasil yang ditampilkan adalah perhitungan valid terakhir.
                   </div>
                 )}
 
@@ -441,6 +715,10 @@ export default function HomePage() {
                   </>
                 )}
               </div>
+            )}
+
+            {activeTab === "guide" && (
+              <MfepGuideTab criteria={criteria} calculation={calculation} />
             )}
           </div>
         )}

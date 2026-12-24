@@ -51,7 +51,7 @@ export default function MfepResultTable({
               Kode
             </th>
             <th rowSpan={2} className="min-w-[180px] border-r border-slate-600 px-3 py-2.5 text-left font-semibold">
-              Alternatif Kafe
+              Alternatif
             </th>
             {criteria.map((c) => (
               <th
