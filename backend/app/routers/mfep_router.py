@@ -9,6 +9,7 @@ from app.schemas.mfep_schema import (
 )
 from app.services.excel_exporter import export_mfep_to_xlsx
 from app.services.mfep_engine import calculate_mfep
+from app.services.pdf_exporter import export_mfep_to_pdf
 
 router = APIRouter(prefix="/api", tags=["MFEP"])
 
@@ -40,5 +41,19 @@ def export_mfep_xlsx_endpoint(payload: MfepCalculationRequest) -> StreamingRespo
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={
             "Content-Disposition": 'attachment; filename="SPK_MFEP_Hasil.xlsx"'
+        },
+    )
+
+
+@router.post("/mfep/export/pdf")
+def export_mfep_pdf_endpoint(payload: MfepCalculationRequest) -> StreamingResponse:
+    calculation = calculate_mfep(payload)
+    pdf_stream = export_mfep_to_pdf(payload, calculation)
+
+    return StreamingResponse(
+        pdf_stream,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": 'inline; filename="Laporan_SPK_MFEP_Lengkap.pdf"'
         },
     )

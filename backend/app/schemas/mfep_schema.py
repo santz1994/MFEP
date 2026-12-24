@@ -58,6 +58,10 @@ class AlternativeInput(BaseModel):
 
 
 class MfepCalculationRequest(BaseModel):
+    title: str = Field(
+        default="SPK Metode MFEP (Multi-Factor Evaluation Process)",
+        description="Judul studi kasus untuk ditampilkan pada laporan ekspor",
+    )
     criteria: list[CriterionInput] = Field(..., min_length=1)
     alternatives: list[AlternativeInput] = Field(..., min_length=1)
 

@@ -167,3 +167,12 @@ def test_api_health_preset_calculate_and_export_xlsx() -> None:
         "Penilaian Subkriteria",
         "Parameter Nilai 1-5",
     ]
+
+    pdf_res = client.post(
+        "/api/mfep/export/pdf",
+        json={"title": "SPK Pemilihan Kafe Terbaik di Purwakarta", **calc_payload},
+    )
+    assert pdf_res.status_code == 200
+    assert pdf_res.headers["content-type"] == "application/pdf"
+    assert pdf_res.content.startswith(b"%PDF-")
+    assert len(pdf_res.content) > 4000

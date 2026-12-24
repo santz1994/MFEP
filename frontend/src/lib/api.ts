@@ -102,3 +102,21 @@ export async function exportMfepExcel(
 
   return response.blob();
 }
+
+export async function exportMfepPdf(
+  payload: MfepCalculationRequest
+): Promise<Blob> {
+  const response = await safeFetch(`${API_BASE_URL}/api/mfep/export/pdf`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    throw new Error(await parseErrorMessage(response));
+  }
+
+  return response.blob();
+}

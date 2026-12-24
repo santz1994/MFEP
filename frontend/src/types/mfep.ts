@@ -43,6 +43,7 @@ export interface MfepPresetResponse {
 }
 
 export interface MfepCalculationRequest {
+  title?: string;
   criteria: Array<{
     code: string;
     name: string;
