@@ -57,10 +57,17 @@ class AlternativeInput(BaseModel):
         return value
 
 
+ReportType = Literal["executive", "operational"]
+
+
 class MfepCalculationRequest(BaseModel):
     title: str = Field(
         default="SPK Metode MFEP (Multi-Factor Evaluation Process)",
         description="Judul studi kasus untuk ditampilkan pada laporan ekspor",
+    )
+    report_type: ReportType = Field(
+        default="operational",
+        description="Jenis laporan PDF: 'executive' (ringkas 1 halaman) atau 'operational' (lengkap & audit)",
     )
     criteria: list[CriterionInput] = Field(..., min_length=1)
     alternatives: list[AlternativeInput] = Field(..., min_length=1)

@@ -31,6 +31,7 @@ import {
   Criterion,
   MfepCalculationResponse,
   MfepPresetResponse,
+  ReportType,
   SubcriterionDirection,
 } from "@/types/mfep";
 
@@ -54,6 +55,7 @@ export default function HomePage() {
   const [isCalculating, setIsCalculating] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
+  const [pdfReportType, setPdfReportType] = useState<ReportType>("executive");
   const [isParameterModalOpen, setIsParameterModalOpen] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -450,13 +452,21 @@ export default function HomePage() {
     }
   };
 
-  const handleExportPdf = async (mode: "download" | "print") => {
+  const handleExportPdf = async (
+    mode: "download" | "print",
+    reportType: ReportType = pdfReportType
+  ) => {
     if (!isWeightValid) return;
     setIsExportingPdf(true);
     setErrorMessage(null);
+    const filename =
+      reportType === "executive"
+        ? "Laporan_Eksekutif_SPK_MFEP.pdf"
+        : "Laporan_Operasional_SPK_MFEP.pdf";
     try {
       const blob = await exportMfepPdf({
         title: studyTitle,
+        report_type: reportType,
         criteria: criteria.map((c) => ({
           code: c.code,
           name: c.name,
@@ -471,7 +481,7 @@ export default function HomePage() {
         if (!win) {
           const a = document.createElement("a");
           a.href = url;
-          a.download = "Laporan_SPK_MFEP_Lengkap.pdf";
+          a.download = filename;
           document.body.appendChild(a);
           a.click();
           a.remove();
@@ -480,7 +490,7 @@ export default function HomePage() {
       } else {
         const a = document.createElement("a");
         a.href = url;
-        a.download = "Laporan_SPK_MFEP_Lengkap.pdf";
+        a.download = filename;
         document.body.appendChild(a);
         a.click();
         a.remove();
@@ -708,26 +718,6 @@ export default function HomePage() {
 
                     <button
                       type="button"
-                      onClick={() => handleExportPdf("download")}
-                      disabled={!isWeightValid || isExportingPdf || !calculation}
-                      className="inline-flex items-center gap-2 rounded-lg bg-rose-700 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-rose-800 disabled:cursor-not-allowed disabled:bg-slate-300"
-                    >
-                      <FileText className="h-4 w-4" />
-                      {isExportingPdf ? "Menyiapkan PDF..." : "Unduh Laporan PDF"}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleExportPdf("print")}
-                      disabled={!isWeightValid || isExportingPdf || !calculation}
-                      className="inline-flex items-center gap-2 rounded-lg bg-brand-navy px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-300"
-                    >
-                      <Printer className="h-4 w-4" />
-                      Cetak PDF
-                    </button>
-
-                    <button
-                      type="button"
                       onClick={handleExportXlsx}
                       disabled={!isWeightValid || isExporting || !calculation}
                       className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:bg-slate-300"
@@ -736,6 +726,76 @@ export default function HomePage() {
                       {isExporting
                         ? "Menyiapkan Excel..."
                         : "Unduh Excel (.xlsx)"}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Panel Pilihan 2 Jenis Cetak Laporan PDF */}
+                <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-slate-50/90 p-4 lg:flex-row lg:items-center lg:justify-between">
+                  <div className="space-y-2">
+                    <div className="text-xs font-bold uppercase tracking-wide text-brand-navy">
+                      Pilih Jenis Cetak Laporan PDF
+                    </div>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      <button
+                        type="button"
+                        onClick={() => setPdfReportType("executive")}
+                        className={`rounded-lg border p-2.5 text-left transition ${
+                          pdfReportType === "executive"
+                            ? "border-brand-navy bg-white ring-2 ring-brand-navy/20"
+                            : "border-slate-200 bg-white/70 hover:bg-white"
+                        }`}
+                      >
+                        <div className="text-xs font-bold text-slate-900">
+                          1. Laporan Eksekutif (1 Halaman)
+                        </div>
+                        <div className="mt-0.5 text-[11px] text-slate-600">
+                          Ringkas untuk Pimpinan: KPI Validitas, Bar Chart Top 5, Donut Proporsi Keputusan &amp; Ringkasan Top 5.
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setPdfReportType("operational")}
+                        className={`rounded-lg border p-2.5 text-left transition ${
+                          pdfReportType === "operational"
+                            ? "border-brand-navy bg-white ring-2 ring-brand-navy/20"
+                            : "border-slate-200 bg-white/70 hover:bg-white"
+                        }`}
+                      >
+                        <div className="text-xs font-bold text-slate-900">
+                          2. Laporan User / Operasional (Lengkap)
+                        </div>
+                        <div className="mt-0.5 text-[11px] text-slate-600">
+                          Untuk Analis &amp; Audit: Stacked Bar WE, Radar Top 3, Column Bobot, Matriks Lengkap &amp; Lampiran.
+                        </div>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleExportPdf("download", pdfReportType)}
+                      disabled={!isWeightValid || isExportingPdf || !calculation}
+                      className="inline-flex items-center gap-2 rounded-lg bg-rose-700 px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-rose-800 disabled:cursor-not-allowed disabled:bg-slate-300"
+                    >
+                      <FileText className="h-4 w-4" />
+                      {isExportingPdf
+                        ? "Menyiapkan PDF..."
+                        : pdfReportType === "executive"
+                        ? "Unduh PDF Eksekutif"
+                        : "Unduh PDF Operasional"}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleExportPdf("print", pdfReportType)}
+                      disabled={!isWeightValid || isExportingPdf || !calculation}
+                      className="inline-flex items-center gap-2 rounded-lg bg-brand-navy px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-300"
+                    >
+                      <Printer className="h-4 w-4" />
+                      Cetak PDF
                     </button>
                   </div>
                 </div>

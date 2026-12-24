@@ -42,8 +42,11 @@ export interface MfepPresetResponse {
   parameter_rubric: ParameterRubricItem[];
 }
 
+export type ReportType = "executive" | "operational";
+
 export interface MfepCalculationRequest {
   title?: string;
+  report_type?: ReportType;
   criteria: Array<{
     code: string;
     name: string;

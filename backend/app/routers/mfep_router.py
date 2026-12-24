@@ -49,11 +49,14 @@ def export_mfep_xlsx_endpoint(payload: MfepCalculationRequest) -> StreamingRespo
 def export_mfep_pdf_endpoint(payload: MfepCalculationRequest) -> StreamingResponse:
     calculation = calculate_mfep(payload)
     pdf_stream = export_mfep_to_pdf(payload, calculation)
+    filename = (
+        "Laporan_Eksekutif_SPK_MFEP.pdf"
+        if payload.report_type == "executive"
+        else "Laporan_Operasional_SPK_MFEP.pdf"
+    )
 
     return StreamingResponse(
         pdf_stream,
         media_type="application/pdf",
-        headers={
-            "Content-Disposition": 'inline; filename="Laporan_SPK_MFEP_Lengkap.pdf"'
-        },
+        headers={"Content-Disposition": f'inline; filename="{filename}"'},
     )

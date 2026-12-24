@@ -168,11 +168,30 @@ def test_api_health_preset_calculate_and_export_xlsx() -> None:
         "Parameter Nilai 1-5",
     ]
 
-    pdf_res = client.post(
+    pdf_exec_res = client.post(
         "/api/mfep/export/pdf",
-        json={"title": "SPK Pemilihan Kafe Terbaik di Purwakarta", **calc_payload},
+        json={
+            "title": "SPK Pemilihan Kafe Terbaik di Purwakarta",
+            "report_type": "executive",
+            **calc_payload,
+        },
     )
-    assert pdf_res.status_code == 200
-    assert pdf_res.headers["content-type"] == "application/pdf"
-    assert pdf_res.content.startswith(b"%PDF-")
-    assert len(pdf_res.content) > 4000
+    assert pdf_exec_res.status_code == 200
+    assert pdf_exec_res.headers["content-type"] == "application/pdf"
+    assert "Laporan_Eksekutif_SPK_MFEP.pdf" in pdf_exec_res.headers["content-disposition"]
+    assert pdf_exec_res.content.startswith(b"%PDF-")
+    assert len(pdf_exec_res.content) > 3000
+
+    pdf_ops_res = client.post(
+        "/api/mfep/export/pdf",
+        json={
+            "title": "SPK Pemilihan Kafe Terbaik di Purwakarta",
+            "report_type": "operational",
+            **calc_payload,
+        },
+    )
+    assert pdf_ops_res.status_code == 200
+    assert pdf_ops_res.headers["content-type"] == "application/pdf"
+    assert "Laporan_Operasional_SPK_MFEP.pdf" in pdf_ops_res.headers["content-disposition"]
+    assert pdf_ops_res.content.startswith(b"%PDF-")
+    assert len(pdf_ops_res.content) > 5000
